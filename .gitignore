@@ -1,0 +1,15 @@
+/target
+/node_modules
+/public/build
+/public/hot
+/bootstrap/ssr
+/storage/app/*
+!/storage/app/.gitignore
+/storage/logs/*
+!/storage/logs/.gitignore
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

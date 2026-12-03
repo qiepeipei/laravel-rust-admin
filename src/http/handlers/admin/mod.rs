@@ -1,0 +1,10 @@
+pub mod audits;
+pub mod dashboard;
+pub mod dictionaries;
+pub mod media;
+pub mod menus;
+pub mod profile;
+pub mod roles;
+pub mod sessions;
+pub mod settings;
+pub mod users;

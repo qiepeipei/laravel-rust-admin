@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-accent="indigo">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="icon" href="/favicon.ico">
+        <link rel="preconnect" href="https://fonts.bunny.net">
+        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=inter:400,500,600,700|jetbrains-mono:400,500|instrument-sans:400,500,600|instrument-serif:400,400i">
+        <script>
+            (function () {
+                try {
+                    var savedTheme = localStorage.getItem('admin-theme');
+                    var isDark = savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                    document.documentElement.classList.toggle('dark', isDark);
+                    var savedAccent = localStorage.getItem('admin-accent') || 'indigo';
+                    document.documentElement.setAttribute('data-accent', savedAccent);
+                } catch (e) {}
+            })();
+        </script>
+        {{ vite_react_refresh() }}
+        {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
+        {{ inertia_head }}
+    </head>
+    <body class="bg-zinc-100/70 font-sans text-zinc-950 antialiased selection:bg-brand/15 selection:text-brand dark:bg-zinc-950 dark:text-zinc-50">
+        {{ inertia }}
+    </body>
+</html>
