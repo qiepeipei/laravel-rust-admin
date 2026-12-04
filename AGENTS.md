@@ -6,6 +6,7 @@ This is a full-stack Laravel for Rust admin starter kit (`laravel-rust-admin`) w
 
 - `src/app.rs` — Application configuration (`Application::configure()`), migrations, foreground auth, routing, and web middleware (`adminauth::resolve_session` + `HandleInertiaRequests`).
 - `src/adminauth/` — Physically isolated `/admin` authentication guard, multi-device session manager (`admin_sessions`), RBAC permission/menu tree resolver, and automatic redacting `audit_logger` middleware.
+- `src/filestore.rs` — Universal S3v4 / R2 / OSS / Local dynamic storage router, avatar reference codec, and live connectivity probe engine.
 - `src/settings.rs` — Runtime dynamic configuration service (`admin_settings`) backed by `laravel::cache::remember` and `laravel::crypt` AES-256 encryption at rest.
 - `src/policies/` — Compile-time typed `#[policy]` authorization policies (`AdminUserPolicy`, `AdminRolePolicy`).
 - `src/queryutil.rs` — Safe pagination clamping and allow-listed column sorting helpers.

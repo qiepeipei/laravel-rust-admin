@@ -1,7 +1,6 @@
 use laravel::http::{Method, Next, middleware};
 use laravel::model::update;
 use laravel::prelude::*;
-use laravel::storage;
 use laravel::time::Timestamp;
 use serde::Serialize;
 use subtle::ConstantTimeEq;
@@ -12,7 +11,7 @@ use crate::adminauth::{
     try_restore_from_remember_cookie,
 };
 use crate::models::{AdminMenuNode, AdminSession, AdminStatus, AdminUser};
-use crate::settings;
+use crate::{filestore, settings};
 
 pub fn is_admin_path(path: &str) -> bool {
     path == "/admin" || path.starts_with("/admin/")
@@ -39,9 +38,10 @@ pub struct SharedAdminPayload {
 }
 
 pub async fn avatar_public_url(avatar_path: Option<&str>) -> Option<String> {
-    let path = avatar_path.filter(|p| !p.is_empty())?;
-    let disk = storage::disk("public").ok()?;
-    disk.url(path).await.ok().filter(|u| !u.is_empty())
+    let raw = avatar_path.filter(|p| !p.is_empty())?;
+    let (disk_name, rel_path) = filestore::decode_avatar_ref(raw);
+    let url = filestore::resolve_url(disk_name, rel_path).await;
+    if url.is_empty() { None } else { Some(url) }
 }
 
 pub async fn build_shared_admin_payload(admin: &AdminUser) -> SharedAdminPayload {

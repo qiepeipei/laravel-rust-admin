@@ -3,13 +3,12 @@ use laravel::http::UploadedFile;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
-use laravel::storage;
 use laravel::time::Timestamp;
 use laravel::validation::{Rule, Rules, ValidRequest, ValidatesRequest, invalid};
 use serde::Serialize;
 
-use crate::adminauth;
 use crate::models::{AdminSession, AdminUser};
+use crate::{adminauth, filestore};
 
 #[derive(Serialize)]
 pub struct DeviceSessionView {
@@ -97,24 +96,25 @@ pub struct UpdateAvatarForm {
 pub async fn update_avatar(Valid(form): Valid<UpdateAvatarForm>) -> laravel::Result<Redirect> {
     let mut admin = adminauth::require_current().await?;
 
-    let path = form.avatar.store("admin-avatars").disk("public").await?;
+    let (disk_name, path, _) = match filestore::store_upload(&form.avatar, "admin-avatars", None).await {
+        Ok(res) => res,
+        Err(err) => invalid!(avatar => err.to_string()),
+    };
+    let stored_ref = filestore::encode_avatar_ref(&disk_name, &path);
     let old_avatar = admin.avatar.clone();
 
     if let Err(err) = update!(admin {
-        avatar: Some(path.clone()),
+        avatar: Some(stored_ref.clone()),
     })
     .await
     {
-        if let Ok(disk) = storage::disk("public") {
-            let _ = disk.delete(&path).await;
-        }
+        let _ = filestore::delete(&disk_name, &path).await;
         return Err(err);
     }
 
-    if let Some(old) = old_avatar.filter(|o| !o.is_empty() && o != &path)
-        && let Ok(disk) = storage::disk("public")
-    {
-        let _ = disk.delete(&old).await;
+    if let Some(old) = old_avatar.filter(|o| !o.is_empty() && o != &stored_ref) {
+        let (old_disk, old_path) = filestore::decode_avatar_ref(&old);
+        let _ = filestore::delete(old_disk, old_path).await;
     }
 
     inertia::flash("toast", "头像上传成功。")?;

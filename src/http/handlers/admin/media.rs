@@ -4,14 +4,13 @@ use laravel::http::UploadedFile;
 use laravel::inertia::{self, props};
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::storage;
 use laravel::time::Timestamp;
 use laravel::validation::{Rule, Rules, ValidatesRequest, invalid};
 use serde::Serialize;
 use serde_json::json;
 
 use crate::models::AdminAttachment;
-use crate::{adminauth, queryutil, settings};
+use crate::{adminauth, filestore, queryutil, settings};
 
 #[laravel::query]
 pub struct MediaFilters {
@@ -29,6 +28,7 @@ pub struct MediaFilters {
 #[derive(Serialize)]
 pub struct AttachmentView {
     pub id: i64,
+    pub disk: String,
     pub category: String,
     pub original_name: String,
     pub path: String,
@@ -39,13 +39,6 @@ pub struct AttachmentView {
     pub is_image: bool,
     pub uploader_name: String,
     pub created_at: Timestamp,
-}
-
-async fn resolve_attachment_url(disk_name: &str, path: &str) -> String {
-    let Ok(disk) = storage::disk(disk_name) else {
-        return String::new();
-    };
-    disk.url(path).await.unwrap_or_default()
 }
 
 pub async fn index(Query(filters): Query<MediaFilters>) -> laravel::Result<Response> {
@@ -69,7 +62,7 @@ pub async fn index(Query(filters): Query<MediaFilters>) -> laravel::Result<Respo
 
     let mut urls_by_id: HashMap<i64, String> = HashMap::with_capacity(paginator.items().len());
     for a in paginator.items() {
-        urls_by_id.insert(a.id, resolve_attachment_url(&a.disk, &a.path).await);
+        urls_by_id.insert(a.id, filestore::resolve_url(&a.disk, &a.path).await);
     }
 
     let mapped = paginator
@@ -84,6 +77,7 @@ pub async fn index(Query(filters): Query<MediaFilters>) -> laravel::Result<Respo
 
             AttachmentView {
                 id: a.id,
+                disk: a.disk,
                 category: a.category,
                 original_name: a.original_name,
                 path: a.path,
@@ -103,12 +97,14 @@ pub async fn index(Query(filters): Query<MediaFilters>) -> laravel::Result<Respo
     }
 
     let max_upload_kb = settings::int("upload.max_size_kb", 5120).await;
+    let storage_driver = filestore::active_driver().await;
 
     Ok(inertia::render(
         "Admin/Media/Index",
         props! {
             attachments => mapped,
             maxUploadKB => max_upload_kb,
+            storageDriver => storage_driver,
             filters => json!({
                 "search": filters.search,
                 "category": filters.category,
@@ -188,11 +184,9 @@ pub async fn store(
     }
 
     let dir = format!("uploads/{category}");
-    let stored_path = if form.file.extension().is_some() {
-        form.file.store(&dir).disk("public").await?
-    } else {
-        let random_name = format!("{}.{ext}", adminauth::random_hex(16));
-        form.file.store_as(&dir, random_name).disk("public").await?
+    let (disk_name, stored_path, _) = match filestore::store_upload(&form.file, &dir, Some(&ext)).await {
+        Ok(res) => res,
+        Err(err) => invalid!(file => err.to_string()),
     };
 
     let curr_admin = adminauth::current().await;
@@ -217,7 +211,7 @@ pub async fn store(
 
     let created = create!(AdminAttachment {
         admin_user_id: admin_id,
-        disk: "public",
+        disk: &disk_name,
         category: &category,
         original_name: &client_name,
         path: &stored_path,
@@ -230,20 +224,19 @@ pub async fn store(
     let att = match created {
         Ok(att) => att,
         Err(err) => {
-            if let Ok(disk) = storage::disk("public") {
-                let _ = disk.delete(&stored_path).await;
-            }
+            let _ = filestore::delete(&disk_name, &stored_path).await;
             return Err(err);
         }
     };
 
     if query.picker == "1" {
-        let url = resolve_attachment_url(&att.disk, &att.path).await;
+        let url = filestore::resolve_url(&att.disk, &att.path).await;
         let uploader_name = curr_admin.map(|u| u.name).unwrap_or_else(|| "System".to_owned());
         let is_image = att.is_image();
 
         let view = AttachmentView {
             id: att.id,
+            disk: att.disk,
             category: att.category,
             original_name: att.original_name,
             path: att.path,
@@ -270,9 +263,7 @@ pub async fn destroy(Params(attachment_id): Params<i64>) -> laravel::Result<Redi
     let path = att.path.clone();
 
     att.delete().await?;
-    if let Ok(disk) = storage::disk(&disk_name) {
-        let _ = disk.delete(&path).await;
-    }
+    let _ = filestore::delete(&disk_name, &path).await;
 
     inertia::flash("toast", "文件已删除。")?;
     Ok(Redirect::back())

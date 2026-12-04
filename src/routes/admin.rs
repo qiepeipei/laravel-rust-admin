@@ -70,6 +70,7 @@ pub fn routes(route: &mut Router) {
                         .middleware(adminauth::require_permission("admin.settings.view"))
                         .with_head(Head::new().title("System Settings"));
                     authed.put("/settings", settings::update);
+                    authed.post("/settings/test-s3", settings::test_s3);
                     authed.post("/settings", settings::store);
                     authed.delete("/settings/{setting}", settings::destroy);
 
